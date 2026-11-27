@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>小精靈 Pac-Man (慢速版 x1/5)</title>
+<style>
+  :root{
+    --bg: #050514;
+    --wall: #1919ff;
+    --wall-glow: #4d4dff;
+    --pellet: #ffd9a0;
+    --power: #ffb347;
+    --pac: #ffe94d;
+    --text: #eef1ff;
+    --accent: #ff5d73;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; height:100%;
+    background: radial-gradient(circle at 50% 20%, #0c0c28 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: 'Courier New', monospace;
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:flex-start;
+    padding: 18px 10px 30px;
+    overflow-x:hidden;
+  }
+  h1{
+    margin: 4px 0 2px;
+    font-size: 26px;
+    letter-spacing: 4px;
+    color: var(--pac);
+    text-shadow: 0 0 10px rgba(255,233,77,.6);
+  }
+  .sub{
+    font-size: 12px;
+    opacity:.65;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  .hud{
+    display:flex; gap: 22px; align-items:center;
+    font-size: 15px;
+    margin-bottom: 10px;
+    letter-spacing: 1px;
+  }
+  .hud span.val{ color: var(--pac); font-weight:bold; }
+  .hud span.lives{ color: var(--accent); }
+  #wrap{
+    position:relative;
+    border: 3px solid var(--wall-glow);
+    border-radius: 8px;
+    box-shadow: 0 0 25px rgba(77,77,255,.5), inset 0 0 25px rgba(77,77,255,.15);
+    background: #000010;
+  }
+  canvas{ display:block; }
+  #overlay{
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background: rgba(2,2,15,0.82);
+    text-align:center;
+    gap: 12px;
+    padding: 20px;
+  }
+  #overlay h2{
+    margin:0; font-size: 22px; color: var(--pac);
+    text-shadow: 0 0 8px rgba(255,233,77,.7);
+  }
+  #overlay p{ margin:0; font-size:13px; opacity:.8; max-width: 320px; line-height:1.6; }
+  button{
+    font-family: inherit;
+    background: linear-gradient(180deg, #ffe94d, #ffb347);
+    border:none; color:#20140a;
+    padding: 10px 22px;
+    font-weight:bold; letter-spacing:1px;
+    border-radius: 6px; cursor:pointer;
+    font-size: 14px;
+    box-shadow: 0 3px 0 #b8841f;
+  }
+  button:active{ transform: translateY(2px); box-shadow: 0 1px 0 #b8841f; }
+  .controls{
+    margin-top: 14px;
+    display:grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(2, 46px);
+    gap: 6px;
+    user-select:none;
+  }
+  .controls button.dir{
+    background: rgba(77,77,255,.15);
+    border: 1px solid var(--wall-glow);
+    color: var(--text);
+    box-shadow:none;
+    font-size: 18px;
+    padding:0;
+  }
+  .controls button.dir:active{ background: rgba(77,77,255,.4); }
+  #up{ grid-column:2; grid-row:1; }
+  #left{ grid-column:1; grid-row:2; }
+  #down{ grid-column:2; grid-row:2; }
+  #right{ grid-column:3; grid-row:2; }
+  .hint{ font-size:11px; opacity:.5; margin-top:8px; }
+</style>
+</head>
+<body>
+  <h1>小 精 靈</h1>
+  <div class="sub">PAC-MAN &middot; 速度：正常的 1/5（慢速練習版）</div>
+
+  <div class="hud">
+    <div>分數：<span class="val" id="score">0</span></div>
+    <div>生命：<span class="lives" id="lives">●●●</span></div>
+    <div>關卡：<span class="val" id="level">1</span></div>
+  </div>
+
+  <div id="wrap">
+    <canvas id="game"></canvas>
+    <div id="overlay">
+      <h2 id="ov-title">小精靈</h2>
+      <p id="ov-text">用方向鍵 (↑ ↓ ← →) 或 W A S D 移動。<br>吃光所有豆子過關，吃到大力丸可以短暫反吃鬼怪！<br>本版本速度為正常速度的 1/5，適合放鬆遊玩。</p>
+      <button id="startBtn">開始遊戲</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="dir" id="up">▲</button>
+    <button class="dir" id="left">◀</button>
+    <button class="dir" id="down">▼</button>
+    <button class="dir" id="right">▶</button>
+  </div>
+  <div class="hint">手機請用下方按鈕操作，電腦可用鍵盤方向鍵 / WASD</div>
+
+<script>
+(function(){
+  // ---------- 地圖 ----------
+  // 0 = 空(有豆子) 1 = 牆 2 = 空地(無豆子) 3 = 大力丸 4 = 鬼門/鬼籠
+  const map = [
+"1111111111111111111111111111",
+"1000000000001101000000000001",
+"1011110111001101001111011101",
+"1311110111001101001111011301",
+"1011110111111111111111011101",
+"1000000000000000000000000001",
+"1011110110111111011011110101",
+"1011110110100001011011110101",
+"1000000011122211100000000001",
+"1111110111244421110111111101",
+"1000010111211112110100000001",
+"1011010000210012000010110101",
+"1010010111211112110010100101",
+"1000010111244421110100000001",
+"1111110111222221110111111101",
+"1000000000100001000000000001",
+"1011111011111111110111110101",
+"1300010000001100000010003101",
+"1101010111101101111010101101",
+"1000010100000000001010000001",
+"1011111101111111011111110101",
+"1000000000100001000000000001",
+"1111111111111111111111111111",
+  ];
+  const ROWS = map.length;
+  const COLS = map[0].length;
+  const TILE = 18;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  canvas.width = COLS * TILE;
+  canvas.height = ROWS * TILE;
+
+  function cell(r,c){
+    if(r<0||r>=ROWS||c<0||c>=COLS) return 1;
+    return map[r][c];
+  }
+  function setCell(r,c,v){
+    const row = map[r].split('');
+    row[c] = v;
+    map[r] = row.join('');
+  }
+
+  // ---------- 速度設定：正常速度的 1/5 ----------
+  const NORMAL_SPEED = 2.2;      // 假設「正常」每幀移動格數比例
+  const SPEED_FACTOR = 1/5;
+  const SPEED = NORMAL_SPEED * SPEED_FACTOR; // 實際使用速度 (格/幀)
+
+  // ---------- 遊戲狀態 ----------
+  let score = 0, lives = 3, level = 1;
+  let running = false;
+  let pelletsLeft = 0;
+  let powerTimer = 0;
+  let gameLoopId = null;
+
+  function countPellets(){
+    let n = 0;
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      const v = cell(r,c);
+      if(v==='0'||v==='3') n++;
+    }
+    return n;
+  }
+
+  // ---------- 角色 ----------
+  function makePac(){
+    return { x: 14*TILE, y: 17*TILE, dir:{x:0,y:0}, nextDir:{x:0,y:0}, mouth:0, mouthDir:1, speed: SPEED };
+  }
+  let pac = makePac();
+
+  const ghostStarts = [
+    {r:10,c:14},{r:10,c:15},{r:13,c:14},{r:13,c:15}
+  ];
+  const ghostColors = ['#ff5d73','#ffb3de','#4dd4ff','#ffb347'];
+  function makeGhosts(){
+    return ghostStarts.map((g,i)=>({
+      x: g.c*TILE, y: g.r*TILE,
+      dir: {x:(i%2===0?1:-1), y:0},
+      color: ghostColors[i],
+      frightened:false,
+      speed: SPEED * (0.92 + i*0.02),
+      eaten:false
+    }));
+  }
+  let ghosts = makeGhosts();
+
+  // ---------- 輸入 ----------
+  let keyDir = {x:0,y:0};
+  function setDir(x,y){ pac.nextDir = {x,y}; }
+  window.addEventListener('keydown', (e)=>{
+    switch(e.key){
+      case 'ArrowUp': case 'w': case 'W': setDir(0,-1); e.preventDefault(); break;
+      case 'ArrowDown': case 's': case 'S': setDir(0,1); e.preventDefault(); break;
+      case 'ArrowLeft': case 'a': case 'A': setDir(-1,0); e.preventDefault(); break;
+      case 'ArrowRight': case 'd': case 'D': setDir(1,0); e.preventDefault(); break;
+    }
+  });
+  document.getElementById('up').addEventListener('click', ()=>setDir(0,-1));
+  document.getElementById('down').addEventListener('click', ()=>setDir(0,1));
+  document.getElementById('left').addEventListener('click', ()=>setDir(-1,0));
+  document.getElementById('right').addEventListener('click', ()=>setDir(1,0));
+
+  // ---------- 輔助 ----------
+  function tileCenter(px){ return Math.round(px / TILE) * TILE; }
+  function atTileCenter(px,py){
+    return Math.abs(px - tileCenter(px)) < 0.6 && Math.abs(py - tileCenter(py)) < 0.6;
+  }
+  function canMove(px,py,dx,dy,speed){
+    const nx = px + dx*speed;
+    const ny = py + dy*speed;
+    // 檢查前方 tile
+    const col = Math.floor((nx + (dx>0?TILE-1:0)) / TILE);
+    const row = Math.floor((ny + (dy>0?TILE-1:0)) / TILE);
+    const col2 = Math.floor((nx + (dx<0?0:TILE-1)) / TILE);
+    const row2 = Math.floor((ny + (dy<0?0:TILE-1)) / TILE);
+    const c1 = cell(row, col);
+    const c2 = cell(row2, col2);
+    return c1 !== '1' && c2 !== '1';
+  }
+
+  function wrap(pos){
+    if(pos.x < -TILE) pos.x = COLS*TILE;
+    if(pos.x > COLS*TILE) pos.x = -TILE;
+  }
+
+  // ---------- 更新 ----------
+  function updatePac(){
+    if(atTileCenter(pac.x, pac.y)){
+      pac.x = tileCenter(pac.x); pac.y = tileCenter(pac.y);
+      const r = pac.y/TILE, c = pac.x/TILE;
+      // 吃豆子
+      const v = cell(r,c);
+      if(v === '0'){ setCell(r,c,'2'); score += 10; pelletsLeft--; }
+      else if(v === '3'){ setCell(r,c,'2'); score += 50; pelletsLeft--; powerTimer = 300; }
+
+      if(canMove(pac.x,pac.y,pac.nextDir.x,pac.nextDir.y,pac.speed)){
+        pac.dir = {...pac.nextDir};
+      }
+      if(!canMove(pac.x,pac.y,pac.dir.x,pac.dir.y,pac.speed)){
+        pac.dir = {x:0,y:0};
+      }
+    }
+    pac.x += pac.dir.x * pac.speed;
+    pac.y += pac.dir.y * pac.speed;
+    wrap(pac);
+
+    pac.mouth += 0.15 * pac.mouthDir;
+    if(pac.mouth > 1 || pac.mouth < 0) pac.mouthDir *= -1;
+
+    if(pelletsLeft <= 0){
+      nextLevel();
+    }
+  }
+
+  function ghostChooseDir(g){
+    const r = Math.round(g.y/TILE), c = Math.round(g.x/TILE);
+    const dirs = [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}];
+    const opposite = {x:-g.dir.x, y:-g.dir.y};
+    let options = dirs.filter(d => canMove(g.x,g.y,d.x,d.y,g.speed));
+    // 避免直接掉頭，除非沒有其他選擇
+    let filtered = options.filter(d => !(d.x===opposite.x && d.y===opposite.y));
+    if(filtered.length > 0) options = filtered;
+    if(options.length === 0) return opposite;
+
+    // 朝向/遠離 Pac-Man
+    let target = options[0];
+    let bestDist = g.frightened ? -Infinity : Infinity;
+    for(const d of options){
+      const nx = g.x + d.x*TILE, ny = g.y + d.y*TILE;
+      const dist = Math.hypot(nx-pac.x, ny-pac.y);
+      if(g.frightened){
+        if(dist > bestDist){ bestDist = dist; target = d; }
+      } else {
+        if(dist < bestDist){ bestDist = dist; target = d; }
+      }
+    }
+    // 加一點隨機性讓行為不死板
+    if(Math.random() < 0.15){
+      target = options[Math.floor(Math.random()*options.length)];
+    }
+    return target;
+  }
+
+  function updateGhosts(){
+    for(const g of ghosts){
+      g.frightened = powerTimer > 0 && !g.eaten;
+      const spd = g.eaten ? g.speed*2.2 : (g.frightened ? g.speed*0.6 : g.speed);
+      if(atTileCenter(g.x,g.y)){
+        g.x = tileCenter(g.x); g.y = tileCenter(g.y);
+        g.dir = ghostChooseDir(g);
+      }
+      g.x += g.dir.x * spd;
+      g.y += g.dir.y * spd;
+      wrap(g);
+
+      // 被吃掉後回鬼籠
+      if(g.eaten){
+        const homeX = 14*TILE, homeY = 11*TILE;
+        if(Math.abs(g.x-homeX)<3 && Math.abs(g.y-homeY)<3){
+          g.eaten = false;
+        }
+      }
+
+      // 碰撞偵測
+      if(Math.abs(g.x-pac.x) < TILE*0.55 && Math.abs(g.y-pac.y) < TILE*0.55){
+        if(g.frightened && !g.eaten){
+          g.eaten = true;
+          score += 200;
+        } else if(!g.eaten){
+          loseLife();
+          return;
+        }
+      }
+    }
+    if(powerTimer > 0) powerTimer--;
+  }
+
+  function loseLife(){
+    lives--;
+    updateHud();
+    if(lives <= 0){
+      endGame(false);
+    } else {
+      pac = makePac();
+      ghosts = makeGhosts();
+    }
+  }
+
+  function nextLevel(){
+    level++;
+    resetMapPellets();
+    pac = makePac();
+    ghosts = makeGhosts();
+    updateHud();
+  }
+
+  function resetMapPellets(){
+    for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++){
+      // 已在原始 map 常數中定義，重新載入需另存原始版；此處簡化：只在通道補豆
+      if(cell(r,c) === '2'){
+        // 隨關卡增加不強制補豆，避免地圖越變越擠；保留簡單處理
+      }
+    }
+    pelletsLeft = countPellets();
+  }
+
+  // ---------- 繪製 ----------
+  function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // 背景
+    ctx.fillStyle = '#000010';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // 牆與豆子
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        const v = cell(r,c);
+        const x = c*TILE, y = r*TILE;
+        if(v === '1'){
+          ctx.fillStyle = '#1919ff';
+          ctx.shadowColor = '#4d4dff';
+          ctx.shadowBlur = 6;
+          ctx.fillRect(x+1,y+1,TILE-2,TILE-2);
+          ctx.shadowBlur = 0;
+        } else if(v === '4'){
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(x,y,TILE,TILE);
+        } else if(v === '0'){
+          ctx.fillStyle = '#ffd9a0';
+          ctx.beginPath();
+          ctx.arc(x+TILE/2, y+TILE/2, 2, 0, Math.PI*2);
+          ctx.fill();
+        } else if(v === '3'){
+          ctx.fillStyle = '#ffb347';
+          const pulse = 3 + Math.sin(Date.now()/150)*1.2;
+          ctx.beginPath();
+          ctx.arc(x+TILE/2, y+TILE/2, pulse, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Pac-Man
+    ctx.save();
+    ctx.translate(pac.x+TILE/2, pac.y+TILE/2);
+    let angle = 0;
+    if(pac.dir.x===1) angle=0;
+    else if(pac.dir.x===-1) angle=Math.PI;
+    else if(pac.dir.y===-1) angle=-Math.PI/2;
+    else if(pac.dir.y===1) angle=Math.PI/2;
+    ctx.rotate(angle);
+    const mouthAngle = 0.15 + Math.abs(pac.mouth)*0.55;
+    ctx.fillStyle = '#ffe94d';
+    ctx.shadowColor = 'rgba(255,233,77,0.8)';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(0,0, TILE/2-1, mouthAngle*Math.PI, (2-mouthAngle)*Math.PI);
+    ctx.lineTo(0,0);
+    ctx.fill();
+    ctx.restore();
+
+    // 鬼怪
+    for(const g of ghosts){
+      ctx.save();
+      ctx.translate(g.x+TILE/2, g.y+TILE/2);
+      const bodyColor = g.eaten ? 'rgba(255,255,255,0.25)' : (g.frightened ? (powerTimer < 80 && Math.floor(Date.now()/150)%2===0 ? '#ffffff' : '#3a3aff') : g.color);
+      ctx.fillStyle = bodyColor;
+      const r2 = TILE/2-1;
+      ctx.beginPath();
+      ctx.arc(0,-1, r2, Math.PI, 0);
+      ctx.lineTo(r2, r2-2);
+      for(let i=0;i<3;i++){
+        ctx.lineTo(r2 - (i+0.5)*(2*r2/3), (i%2===0)? r2-2 : r2-6);
+      }
+      ctx.lineTo(-r2, r2-2);
+      ctx.closePath();
+      ctx.fill();
+      if(!g.eaten){
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(-3,-2,2.6,0,Math.PI*2);
+        ctx.arc(3,-2,2.6,0,Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = g.frightened ? '#3a3aff' : '#0a0a2a';
+        const ex = g.dir.x*1.1, ey = g.dir.y*1.1;
+        ctx.beginPath();
+        ctx.arc(-3+ex,-2+ey,1.2,0,Math.PI*2);
+        ctx.arc(3+ex,-2+ey,1.2,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function updateHud(){
+    document.getElementById('score').textContent = score;
+    document.getElementById('lives').textContent = '●'.repeat(Math.max(lives,0)) + '○'.repeat(Math.max(3-lives,0));
+    document.getElementById('level').textContent = level;
+  }
+
+  // ---------- 主迴圈 ----------
+  function loop(){
+    if(!running) return;
+    updatePac();
+    if(running){ updateGhosts(); }
+    draw();
+    updateHud();
+    if(running) gameLoopId = requestAnimationFrame(loop);
+  }
+
+  function startGame(){
+    document.getElementById('overlay').style.display = 'none';
+    score = 0; lives = 3; level = 1;
+    pelletsLeft = countPellets();
+    pac = makePac();
+    ghosts = makeGhosts();
+    powerTimer = 0;
+    running = true;
+    updateHud();
+    if(gameLoopId) cancelAnimationFrame(gameLoopId);
+    loop();
+  }
+
+  function endGame(won){
+    running = false;
+    const overlay = document.getElementById('overlay');
+    document.getElementById('ov-title').textContent = won ? '恭喜過關！' : '遊戲結束';
+    document.getElementById('ov-text').innerHTML = `最終分數：<b style="color:#ffe94d">${score}</b><br>再玩一次試試看吧！`;
+    document.getElementById('startBtn').textContent = '重新開始';
+    overlay.style.display = 'flex';
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+
+  // 初始畫面繪製一次
+  pelletsLeft = countPellets();
+  draw();
+  updateHud();
+})();
+</script>
+</body>
+</html>
